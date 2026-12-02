@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Shorts Factory — UX Core</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    --bg: #050505; --panel: #111; --border: #242424;
+    --text: #f4f4f5; --muted: #888; --green: #22c55e; --gray: #52525b; --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* 1. TOP NAV */
+  .nav { height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .nav-left { display: flex; align-items: center; gap: 10px; }
+  .icon-btn { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; width: 36px; height: 36px; font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+  .status-pill { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .nav-right { display: flex; gap: 8px; }
+  .btn { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn-rec { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn-rec.recording { animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+
+  /* 2. HORIZONTAL SCROLLABLE EDITS BAR */
+  .edits-bar { display: flex; gap: 8px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--border); flex-shrink: 0; scrollbar-width: none; }
+  .edits-bar::-webkit-scrollbar { display: none; }
+  .edit-tab { flex-shrink: 0; padding: 6px 12px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  .edit-tab.active { background: #fff; color: #000; border-color: #fff; font-weight: 600; }
+  .edit-tab .del-x { font-size: 14px; opacity: 0.6; padding-left: 2px; }
+
+  /* 3. FULL CANVAS STAGE */
+  .stage-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-height: 0; position: relative; }
+  .stage-frame-box { height: 100%; max-width: 100%; aspect-ratio: 9 / 16; background: #000; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; position: relative; }
+  iframe#stageFrame { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .rec-badge { position: absolute; top: 10px; right: 10px; background: rgba(239,68,68,0.9); color: #fff; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px; display: none; }
+
+  /* 4. BOTTOM CONTROLS (SPEED, DURATION, VARIATION SWITCHER) */
+  .controls { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; background: #0a0a0a; }
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+  .ctrl-row input[type="range"] { flex: 1; accent-color: #fff; }
+  .ctrl-row input[type="number"] { width: 54px; background: var(--panel); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; text-align: center; font-size: 12px; }
+  .var-pager { display: flex; align-items: center; gap: 6px; }
+
+  /* 5. LEFT DRAWER (3-LINE MENU: PLACEHOLDERS, GREEN/GRAY +, TTS AUDIO, CODE) */
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 40; display: none; }
+  .drawer-backdrop.open { display: block; }
+  .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: 88vw; max-width: 390px; background: #0c0c0c; border-right: 1px solid var(--border); z-index: 50; transform: translateX(-100%); transition: transform 0.2s ease; display: flex; flex-direction: column; }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .drawer-head input { flex: 1; background: var(--panel); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
+  .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+
+  .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+  .plus-group { display: flex; gap: 6px; }
+  .plus-btn { border: 0; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; }
+  .plus-green { background: var(--green); color: #052e16; }
+  .plus-gray { background: var(--gray); }
+
+  .var-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .var-chip { padding: 5px 10px; border-radius: 6px; font-size: 11px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .var-chip.active { border-color: #fff; color: #fff; background: #1f1f23; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+  .field label { font-size: 11px; color: var(--muted); font-family: monospace; }
+  .field input[type="text"] { background: var(--panel); color: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 13px; }
+
+  .tts-box { background: var(--panel); border: 1px dashed var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .tts-meta { font-size: 11px; color: var(--green); display: flex; justify-content: space-between; align-items: center; }
+
+  textarea#codeEditor { width: 100%; height: 190px; background: #070707; color: #a7f3d0; border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-family: monospace; font-size: 11px; resize: vertical; }
+
+  /* 6. EXPORT MODAL */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 60; display: none; align-items: center; justify-content: center; padding: 16px; }
+  .modal.open { display: flex; }
+  .modal-card { width: 100%; max-width: 360px; background: #111; border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 80dvh; overflow-y: auto; }
+  .export-item { display: flex; justify-content: space-between; align-items: center; background: #18181b; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+  .export-item a { color: var(--green); font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+
+  <!-- TOP NAV -->
+  <header class="nav">
+    <div class="nav-left">
+      <button class="icon-btn" id="btnMenu" title="Edit Placeholders & Code">☰</button>
+      <span class="status-pill" id="statusPill">Ready</span>
+    </div>
+    <div class="nav-right">
+      <button class="btn" id="btnPlay">▶ Play</button>
+      <button class="btn btn-rec" id="btnRecord">● Rec Batch</button>
+    </div>
+  </header>
+
+  <!-- HORIZONTAL SCROLLABLE EDITS -->
+  <div class="edits-bar" id="editsBar"></div>
+
+  <!-- FULL 9:16 CANVAS STAGE -->
+  <main class="stage-wrap">
+    <div class="stage-frame-box">
+      <iframe id="stageFrame" sandbox="allow-scripts allow-same-origin"></iframe>
+      <div class="rec-badge" id="recBadge">REC 1/1</div>
+    </div>
+  </main>
+
+  <!-- SPEED & BATCH CONTROLS -->
+  <footer class="controls">
+    <div class="ctrl-row">
+      <span>Speed: <strong id="speedVal">1.0x</strong></span>
+      <input type="range" id="speedSlider" min="0.5" max="2.5" step="0.1" value="1.0" />
+      <span>Sec:</span>
+      <input type="number" id="durInput" min="1" max="60" value="5" />
+    </div>
+    <div class="ctrl-row">
+      <label style="display:flex;align-items:center;gap:6px;color:var(--muted);">
+        <input type="checkbox" id="autoDurCheck" checked /> Match TTS length
+      </label>
+      <div class="var-pager">
+        <button class="btn" id="btnPrevVar">◀</button>
+        <span id="varCounter">Var 1/1</span>
+        <button class="btn" id="btnNextVar">▶</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- LEFT 3-LINE DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <input type="text" id="editNameInput" placeholder="Edit Name" />
+      <button class="icon-btn" id="btnCloseDrawer">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- PLACEHOLDERS & GREEN / GRAY + BUTTONS -->
+      <section>
+        <div class="sec-head">
+          <span class="sec-title">Placeholders & Variations</span>
+          <div class="plus-group">
+            <button class="plus-btn plus-green" id="btnGreenPlus" title="New Edit with same master code">+ New Edit</button>
+            <button class="plus-btn plus-gray" id="btnGrayPlus" title="Add variation in this edit">+ Batch Var</button>
+          </div>
+        </div>
+
+        <div class="var-chips" id="varChips"></div>
+        <div id="placeholderFields"></div>
+
+        <!-- TTS VOICE UPLOAD PER VARIATION -->
+        <div class="tts-box">
+          <span class="sec-title">Voice / Downloaded TTS (For this variation)</span>
+          <input type="file" id="ttsFileInput" accept="audio/*" style="font-size:11px;color:var(--muted);" />
+          <div class="tts-meta" id="ttsMeta" style="display:none;">
+            <span id="ttsName">audio.mp3 (4.2s)</span>
+            <button class="btn" id="btnClearTts" style="padding:3px 7px;">Remove</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MASTER HTML5/JS CODE -->
+      <section>
+        <div class="sec-head">
+          <span class="sec-title">Master HTML5 / JS Code (Use {{KEY}})</span>
+          <button class="btn" id="btnApplyCode">Apply Code</button>
+        </div>
+        <textarea id="codeEditor" spellcheck="false"></textarea>
+      </section>
+    </div>
+  </aside>
+
+  <!-- BATCH EXPORT MODAL -->
+  <div class="modal" id="exportModal">
+    <div class="modal-card">
+      <div class="sec-head">
+        <strong style="font-size:14px;">Batch Ready</strong>
+        <button class="btn" id="btnCloseModal">Close</button>
+      </div>
+      <div id="exportList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <button class="btn" id="btnDownloadZip" style="background:var(--green);color:#000;border:0;padding:10px;">Download All (.ZIP)</button>
+    </div>
+  </div>
+
+<script>
+/* ============================================================================
+   1. UX ENGINE — Pure State, Parser, Time-Scale Injector, Audio & Recorder
+   (UI never touches localStorage, MediaRecorder, or AudioContext directly)
+============================================================================ */
+const STORAGE_KEY = 'shorts_factory_ux_v1';
+
+const DEFAULT_TEMPLATE = `<!DOCTYPE html>
+<html>
+<body style="margin:0;background:#050505;overflow:hidden;">
+<canvas id="c" width="540" height="960" style="width:100vw;height:100vh;display:block;"></canvas>
+<script>
+  const c = document.getElementById('c');
+  const ctx = c.getContext('2d');
+  const HOOK = "{{HOOK}}";
+  const SUB = "{{SUBTEXT}}";
+  const ACCENT = "{{ACCENT}}";
+
+  function draw(t) {
+    const sec = t / 1000;
+    ctx.fillStyle = '#08080a';
+    ctx.fillRect(0, 0, 540, 960);
+
+    // Animated glow orb
+    const y = 480 + Math.sin(sec * 2.5) * 120;
+    const g = ctx.createRadialGradient(270, y, 20, 270, y, 260);
+    g.addColorStop(0, ACCENT);
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 540, 960);
+
+    // Animated Hook Text
+    const pop = Math.min(1, sec * 3);
+    ctx.save();
+    ctx.translate(270, 420);
+    ctx.scale(0.8 + pop * 0.2, 0.8 + pop * 0.2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(HOOK, 0, 0);
+    ctx.restore();
+
+    // Subtext
+    ctx.fillStyle = '#d4d4d8';
+    ctx.font = '600 28px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(SUB, 270, 510);
+
+    // Progress bar
+    ctx.fillStyle = ACCENT;
+    ctx.fillRect(40, 890, Math.min(460, sec * 92), 10);
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+<` + `/script>
+</body>
+</html>`;
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+const UX = {
+  state: { edits: [], activeEditId: null },
+  audioCtx: null,
+  activeAudioSource: null,
+  isRecording: false,
+  abortBatch: false,
+  lastExports: [],
+
+  init() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && Array.isArray(saved.edits) && saved.edits.length) {
+        this.state = saved;
+      }
+    } catch (_) {}
+
+    if (!this.state.edits.length) {
+      const first = this.makeEdit('Edit 1', DEFAULT_TEMPLATE, {
+        HOOK: 'STOP SCROLLING',
+        SUBTEXT: 'Built in 10 seconds',
+        ACCENT: '#22c55e'
+      });
+      this.state.edits.push(first);
+      this.state.activeEditId = first.id;
+      this.save();
+    }
+  },
+
+  save() {
+    // Strip non-serializable AudioBuffer before saving
+    const clean = {
+      activeEditId: this.state.activeEditId,
+      edits: this.state.edits.map(e => ({
+        ...e,
+        variations: e.variations.map(v => ({
+          id: v.id, label: v.label, values: v.values,
+          audioName: null, audioDuration: 0
+        }))
+      }))
+    };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(clean)); } catch (_) {}
+  },
+
+  extractKeys(code) {
+    const keys = new Set();
+    const re = /\{\{([A-Za-z0-9_]+)\}\}/g;
+    let m;
+    while ((m = re.exec(code)) !== null) keys.add(m[1]);
+    return [...keys];
+  },
+
+  makeVariation(label, keys, seedValues = {}) {
+    const values = {};
+    keys.forEach(k => values[k] = seedValues[k] ?? '');
+    return { id: uid(), label, values, audioName: null, audioBuffer: null, audioDuration: 0 };
+  },
+
+  makeEdit(name, code, seedValues = {}) {
+    const keys = this.extractKeys(code);
+    const v1 = this.makeVariation('Var 1', keys, seedValues);
+    return {
+      id: uid(), name, code,
+      speed: 1.0, duration: 5, autoAudioDur: true,
+      activeVarId: v1.id, variations: [v1]
+    };
+  },
+
+  getActiveEdit() {
+    return this.state.edits.find(e => e.id === this.state.activeEditId) || this.state.edits[0];
+  },
+
+  getActiveVar() {
+    const edit = this.getActiveEdit();
+    return edit.variations.find(v => v.id === edit.activeVarId) || edit.variations[0];
+  },
+
+  // Top Bar "+": Brand new blank/default edit for completely different code
+  createBlankEdit() {
+    const n = this.state.edits.length + 1;
+    const edit = this.makeEdit(`Edit ${n}`, DEFAULT_TEMPLATE, { HOOK: `CLIP ${n}`, SUBTEXT: 'New template', ACCENT: '#3b82f6' });
+    this.state.edits.push(edit);
+    this.state.activeEditId = edit.id;
+    this.save();
+  },
+
+  // GREEN "+": Completely new Edit using the SAME master code
+  cloneEditSameMasterCode() {
+    const cur = this.getActiveEdit();
+    const n = this.state.edits.length + 1;
+    const copy = this.makeEdit(`${cur.name} (${n})`, cur.code, this.getActiveVar().values);
+    copy.speed = cur.speed;
+    copy.duration = cur.duration;
+    this.state.edits.push(copy);
+    this.state.activeEditId = copy.id;
+    this.save();
+  },
+
+  // GRAY "+": Add another batch variation inside the SAME edit
+  addVariationToCurrent() {
+    const edit = this.getActiveEdit();
+    const curVar = this.getActiveVar();
+    const keys = this.extractKeys(edit.code);
+    const next = this.makeVariation(`Var ${edit.variations.length + 1}`, keys, curVar.values);
+    edit.variations.push(next);
+    edit.activeVarId = next.id;
+    this.save();
+  },
+
+  deleteEdit(id) {
+    if (this.state.edits.length <= 1) return;
+    this.state.edits = this.state.edits.filter(e => e.id !== id);
+    if (this.state.activeEditId === id) this.state.activeEditId = this.state.edits[0].id;
+    this.save();
+  },
+
+  deleteVariation(varId) {
+    const edit = this.getActiveEdit();
+    if (edit.variations.length <= 1) return;
+    edit.variations = edit.variations.filter(v => v.id !== varId);
+    if (edit.activeVarId === varId) edit.activeVarId = edit.variations[0].id;
+    this.save();
+  },
+
+  updateCode(newCode) {
+    const edit = this.getActiveEdit();
+    edit.code = newCode;
+    const keys = this.extractKeys(newCode);
+    edit.variations.forEach(v => {
+      keys.forEach(k => { if (!(k in v.values)) v.values[k] = ''; });
+    });
+    this.save();
+  },
+
+  ensureAudioCtx() {
+    if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+    return this.audioCtx;
+  },
+
+  stopPreviewAudio() {
+    if (this.activeAudioSource) {
+      try { this.activeAudioSource.stop(); } catch (_) {}
+      this.activeAudioSource = null;
+    }
+  },
+
+  async attachTtsFile(file) {
+    const ctx = this.ensureAudioCtx();
+    const arr = await file.arrayBuffer();
+    const buffer = await ctx.decodeAudioData(arr);
+    const v = this.getActiveVar();
+    v.audioName = file.name;
+    v.audioBuffer = buffer;
+    v.audioDuration = buffer.duration;
+  },
+
+  clearTts() {
+    const v = this.getActiveVar();
+    v.audioName = null;
+    v.audioBuffer = null;
+    v.audioDuration = 0;
+  },
+
+  // Compiles placeholders + injects automatic speed-scaling shim
+  compileHTML(code, values, speed) {
+    let out = code;
+    for (const [k, val] of Object.entries(values)) {
+      const safeVal = String(val ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      out = out.split(`{{${k}}}`).join(safeVal);
+    }
+    const shim = `<script>
+      (function(){
+        window.__SPEED__ = ${Number(speed) || 1};
+        const _pNow = performance.now.bind(performance);
+        const _t0 = _pNow();
+        performance.now = () => (_pNow() - _t0) * window.__SPEED__;
+        const _raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (cb) => _raf(() => cb(performance.now()));
+      })();
+    <` + `/script>`;
+    return out.includes('<head>') ? out.replace('<head>', '<head>' + shim) : shim + out;
+  },
+
+  mountFrame(iframe, html) {
+    return new Promise(resolve => {
+      iframe.onload = () => setTimeout(resolve, 120);
+      iframe.srcdoc = html;
+    });
+  },
+
+  async previewActive(iframe, withAudio = true) {
+    this.stopPreviewAudio();
+    const edit = this.getActiveEdit();
+    const v = this.getActiveVar();
+    const html = this.compileHTML(edit.code, v.values, edit.speed);
+    await this.mountFrame(iframe, html);
+
+    if (withAudio && v.audioBuffer) {
+      const ctx = this.ensureAudioCtx();
+      const src = ctx.createBufferSource();
+      src.buffer = v.audioBuffer;
+      src.playbackRate.value = edit.speed;
+      src.connect(ctx.destination);
+      src.start();
+      this.activeAudioSource = src;
+    }
+  },
+
+  pickMimeType() {
+    const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    return list.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  },
+
+  async recordBatch(iframe, onProgress) {
+    if (this.isRecording) { this.abortBatch = true; return; }
+    this.isRecording = true;
+    this.abortBatch = false;
+    this.stopPreviewAudio();
+    const ctx = this.ensureAudioCtx();
+    const edit = this.getActiveEdit();
+    const mimeType = this.pickMimeType();
+    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+    const results = [];
+
+    let wakeLock = null;
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+
+    try {
+      for (let i = 0; i < edit.variations.length; i++) {
+        if (this.abortBatch) break;
+        const v = edit.variations[i];
+        onProgress(`REC ${i + 1}/${edit.variations.length}`);
+
+        const html = this.compileHTML(edit.code, v.values, edit.speed);
+        await this.mountFrame(iframe, html);
+
+        const canvas = iframe.contentDocument && iframe.contentDocument.querySelector('canvas');
+        if (!canvas || !canvas.captureStream) {
+          alert('No <canvas> found in pasted code. On mobile, your template must draw to a <canvas> to record.');
+          break;
+        }
+
+        const stream = canvas.captureStream(30);
+        let audioSrc = null;
+
+        // Mix TTS Audio into recorded video stream
+        if (v.audioBuffer) {
+          const dest = ctx.createMediaStreamDestination();
+          audioSrc = ctx.createBufferSource();
+          audioSrc.buffer = v.audioBuffer;
+          audioSrc.playbackRate.value = edit.speed;
+          audioSrc.connect(dest);
+          audioSrc.connect(ctx.destination);
+          dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+        }
+
+        const durationMs = (edit.autoAudioDur && v.audioDuration > 0)
+          ? Math.ceil((v.audioDuration / edit.speed) * 1000) + 250
+          : Math.max(1000, edit.duration * 1000);
+
+        const chunks = [];
+        const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 4500000 } : undefined);
+        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+        const done = new Promise(res => { recorder.onstop = res; });
+        recorder.start(100);
+        if (audioSrc) audioSrc.start();
+
+        await new Promise(res => {
+          const start = Date.now();
+          const tick = setInterval(() => {
+            if (this.abortBatch || Date.now() - start >= durationMs) {
+              clearInterval(tick);
+              res();
+            }
+          }, 100);
+        });
+
+        if (recorder.state !== 'inactive') recorder.stop();
+        if (audioSrc) { try { audioSrc.stop(); } catch (_) {} }
+        await done;
+
+        const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+        const safeName = `${edit.name.replace(/\W+/g, '_')}_${v.label.replace(/\W+/g, '_')}.${ext}`;
+        results.push({ name: safeName, blob, url: URL.createObjectURL(blob) });
+
+        // Reset iframe between clips to free mobile RAM
+        iframe.srcdoc = '';
+        await new Promise(r => setTimeout(r, 250));
+      }
+    } finally {
+      if (wakeLock) try { await wakeLock.release(); } catch (_) {}
+      this.isRecording = false;
+      this.abortBatch = false;
+      this.lastExports = results;
+      onProgress('Ready');
+    }
+    return results;
+  },
+
+  async downloadZip() {
+    if (!this.lastExports.length || typeof JSZip === 'undefined') return;
+    const zip = new JSZip();
+    this.lastExports.forEach(item => zip.file(item.name, item.blob));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `shorts_batch_${Date.now()}.zip`;
+    a.click();
+  }
+};
+
+/* ============================================================================
+   2. UI WIREFRAME — Minimal DOM Layer (Easy to Restyle Later)
+============================================================================ */
+const $ = id => document.getElementById(id);
+
+const UI = {
+  init() {
+    UX.init();
+    this.bind();
+    this.renderAll();
+    UX.previewActive($('stageFrame'), false);
+  },
+
+  toggleDrawer(open) {
+    $('drawer').classList.toggle('open', open);
+    $('drawerBackdrop').classList.toggle('open', open);
+  },
+
+  renderAll() {
+    const edit = UX.getActiveEdit();
+    const v = UX.getActiveVar();
+
+    // 1. Horizontal Edits Bar
+    const bar = $('editsBar');
+    bar.innerHTML = '';
+    UX.state.edits.forEach(e => {
+      const chip = document.createElement('div');
+      chip.className = 'edit-tab' + (e.id === edit.id ? ' active' : '');
+      chip.innerHTML = `<span>${e.name}</span>` + (UX.state.edits.length > 1 ? `<span class="del-x">×</span>` : '');
+      chip.onclick = (ev) => {
+        if (ev.target.classList.contains('del-x')) {
+          UX.deleteEdit(e.id);
+        } else {
+          UX.state.activeEditId = e.id;
+          UX.save();
+        }
+        this.renderAll();
+        UX.previewActive($('stageFrame'), false);
+      };
+      bar.appendChild(chip);
+    });
+    const addBtn = document.createElement('div');
+    addBtn.className = 'edit-tab';
+    addBtn.textContent = '+ New Code';
+    addBtn.onclick = () => { UX.createBlankEdit(); this.renderAll(); UX.previewActive($('stageFrame'), false); };
+    bar.appendChild(addBtn);
+
+    // 2. Bottom Controls
+    $('speedSlider').value = edit.speed;
+    $('speedVal').textContent = edit.speed.toFixed(1) + 'x';
+    $('durInput').value = edit.duration;
+    $('autoDurCheck').checked = edit.autoAudioDur;
+    const vIdx = edit.variations.findIndex(x => x.id === v.id);
+    $('varCounter').textContent = `Var ${vIdx + 1}/${edit.variations.length}`;
+    $('statusPill').textContent = `${edit.name} · ${v.label}`;
+
+    // 3. Drawer Contents
+    $('editNameInput').value = edit.name;
+    $('codeEditor').value = edit.code;
+
+    // Variation Chips inside Drawer
+    const chips = $('varChips');
+    chips.innerHTML = '';
+    edit.variations.forEach((item, idx) => {
+      const c = document.createElement('div');
+      c.className = 'var-chip' + (item.id === v.id ? ' active' : '');
+      c.innerHTML = `<span>#${idx + 1}${item.audioBuffer ? ' 🔊' : ''}</span>` +
+        (edit.variations.length > 1 ? `<span class="del-v">×</span>` : '');
+      c.onclick = (ev) => {
+        if (ev.target.classList.contains('del-v')) UX.deleteVariation(item.id);
+        else { edit.activeVarId = item.id; UX.save(); }
+        this.renderAll();
+        UX.previewActive($('stageFrame'), false);
+      };
+      chips.appendChild(c);
+    });
+
+    // Placeholder Inputs
+    const box = $('placeholderFields');
+    box.innerHTML = '';
+    const keys = UX.extractKeys(edit.code);
+    if (!keys.length) {
+      box.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">No {{PLACEHOLDERS}} found in code yet.</div>`;
+    } else {
+      keys.forEach(k => {
+        const div = document.createElement('div');
+        div.className = 'field';
+        div.innerHTML = `<label>{{${k}}}</label><input type="text" value="${(v.values[k] ?? '').replace(/"/g, '&quot;')}" />`;
+        div.querySelector('input').oninput = (ev) => {
+          v.values[k] = ev.target.value;
+          UX.save();
+        };
+        box.appendChild(div);
+      });
+    }
+
+    // TTS Audio State
+    $('ttsFileInput').value = '';
+    if (v.audioBuffer) {
+      $('ttsMeta').style.display = 'flex';
+      $('ttsName').textContent = `${v.audioName} (${v.audioDuration.toFixed(1)}s)`;
+    } else {
+      $('ttsMeta').style.display = 'none';
+    }
+  },
+
+  showExports(items) {
+    if (!items || !items.length) return;
+    const list = $('exportList');
+    list.innerHTML = '';
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'export-item';
+      row.innerHTML = `<span>${it.name}</span><a href="${it.url}" download="${it.name}">Save</a>`;
+      list.appendChild(row);
+    });
+    $('btnDownloadZip').style.display = items.length > 1 ? 'block' : 'none';
+    $('exportModal').classList.add('open');
+  },
+
+  bind() {
+    $('btnMenu').onclick = () => this.toggleDrawer(true);
+    $('btnCloseDrawer').onclick = () => { this.toggleDrawer(false); UX.previewActive($('stageFrame'), false); };
+    $('drawerBackdrop').onclick = () => { this.toggleDrawer(false); UX.previewActive($('stageFrame'), false); };
+
+    $('btnPlay').onclick = () => UX.previewActive($('stageFrame'), true);
+
+    $('btnRecord').onclick = async () => {
+      const btn = $('btnRecord');
+      const badge = $('recBadge');
+      if (UX.isRecording) { UX.abortBatch = true; return; }
+      btn.classList.add('recording');
+      btn.textContent = '■ Stop';
+      badge.style.display = 'block';
+
+      const results = await UX.recordBatch($('stageFrame'), msg => {
+        $('statusPill').textContent = msg;
+        badge.textContent = msg;
+      });
+
+      btn.classList.remove('recording');
+      btn.textContent = '● Rec Batch';
+      badge.style.display = 'none';
+      this.renderAll();
+      UX.previewActive($('stageFrame'), false);
+      this.showExports(results);
+    };
+
+    // Green + (New Edit with SAME master code)
+    $('btnGreenPlus').onclick = () => {
+      UX.cloneEditSameMasterCode();
+      this.renderAll();
+      UX.previewActive($('stageFrame'), false);
+    };
+
+    // Gray + (New Batch Variation inside SAME edit)
+    $('btnGrayPlus').onclick = () => {
+      UX.addVariationToCurrent();
+      this.renderAll();
+    };
+
+    $('editNameInput').oninput = e => { UX.getActiveEdit().name = e.target.value || 'Untitled'; UX.save(); this.renderAll(); };
+
+    $('btnApplyCode').onclick = () => {
+      UX.updateCode($('codeEditor').value);
+      this.renderAll();
+      UX.previewActive($('stageFrame'), false);
+    };
+
+    $('ttsFileInput').onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        await UX.attachTtsFile(file);
+        this.renderAll();
+      } catch (err) {
+        alert('Could not decode audio file. Try MP3 or WAV.');
+      }
+    };
+
+    $('btnClearTts').onclick = () => { UX.clearTts(); this.renderAll(); };
+
+    $('speedSlider').oninput = e => {
+      const edit = UX.getActiveEdit();
+      edit.speed = parseFloat(e.target.value);
+      $('speedVal').textContent = edit.speed.toFixed(1) + 'x';
+      UX.save();
+    };
+    $('speedSlider').onchange = () => UX.previewActive($('stageFrame'), false);
+
+    $('durInput').onchange = e => {
+      UX.getActiveEdit().duration = Math.max(1, parseInt(e.target.value, 10) || 5);
+      UX.save();
+    };
+    $('autoDurCheck').onchange = e => { UX.getActiveEdit().autoAudioDur = e.target.checked; UX.save(); };
+
+    $('btnPrevVar').onclick = () => {
+      const edit = UX.getActiveEdit();
+      const i = edit.variations.findIndex(v => v.id === edit.activeVarId);
+      edit.activeVarId = edit.variations[(i - 1 + edit.variations.length) % edit.variations.length].id;
+      this.renderAll();
+      UX.previewActive($('stageFrame'), false);
+    };
+
+    $('btnNextVar').onclick = () => {
+      const edit = UX.getActiveEdit();
+      const i = edit.variations.findIndex(v => v.id === edit.activeVarId);
+      edit.activeVarId = edit.variations[(i + 1) % edit.variations.length].id;
+      this.renderAll();
+      UX.previewActive($('stageFrame'), false);
+    };
+
+    $('btnCloseModal').onclick = () => $('exportModal').classList.remove('open');
+    $('btnDownloadZip').onclick = () => UX.downloadZip();
+  }
+};
+
+UI.init();
+</script>
+</body>
+</html>
